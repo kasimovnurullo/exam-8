@@ -1,0 +1,63 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Post,
+  Req,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+  SetMetadata,
+} from '@nestjs/common';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+import { AuthGuard } from 'src/common/guard/auth.guard';
+import { RoleGuard } from 'src/common/guard/role.guard';
+import { ShortsService } from './shorts.service';
+import { CreateShortsDto } from './dto/create-short.dto';
+
+@Controller('shorts')
+export class ShortsController {
+  constructor(private readonly shortsService: ShortsService) {}
+
+  @UseGuards(AuthGuard)
+  @SetMetadata('roles', ['USER'])
+  @Post('upload')
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'video', maxCount: 1 },
+        { name: 'poster', maxCount: 1 },
+      ],
+      {
+        storage: diskStorage({
+          destination: './uploads/shorts',
+          filename: (req, file, callback) => {
+            const fileExt = extname(file.originalname);
+            const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${fileExt}`;
+            callback(null, uniqueName);
+          },
+        }),
+      },
+    ),
+  )
+  async uploadShort(
+    @UploadedFiles()
+    files: {
+      video?: Express.Multer.File[];
+      poster?: Express.Multer.File[];
+    },
+    @Req() req: string,
+    @Body() data: CreateShortsDto,
+  ) {
+    const videoFile = files?.video?.[0];
+    const posterFile = files?.poster?.[0];
+
+    if (!videoFile) {
+      throw new BadRequestException('Video fayl topilmadi');
+    }
+    const userId = req['userId'].id;
+    return this.shortsService.uploadShort(videoFile, posterFile, userId, data);
+  }
+}
